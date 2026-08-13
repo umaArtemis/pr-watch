@@ -20,6 +20,7 @@ final class PullRequestStore: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var lastHealth: [String: Health] = [:]
     private var consecutiveFailures = 0
+    private var isPanelOpen = false
     private let isPreview: Bool
 
     init() {
@@ -78,8 +79,16 @@ final class PullRequestStore: ObservableObject {
     private func nextInterval() -> Int {
         pollInterval(
             hasPendingChecks: pullRequests.contains { $0.health == .pending },
-            consecutiveFailures: consecutiveFailures
+            consecutiveFailures: consecutiveFailures,
+            panelOpen: isPanelOpen
         )
+    }
+
+    func setPanelOpen(_ open: Bool) {
+        guard isPanelOpen != open else { return }
+        isPanelOpen = open
+        stopPolling()
+        startPolling()
     }
 
     func refresh() async {

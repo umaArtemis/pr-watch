@@ -92,12 +92,29 @@ func hangingCommandTimesOut() async {
 }
 
 func pollIntervalAdaptsAndBacksOff() {
-    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 0), 25, "pending checks poll faster")
-    expectEqual(pollInterval(hasPendingChecks: false, consecutiveFailures: 0), 90, "stable poll")
-    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 1), 30, "first failure")
-    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 2), 60, "second failure")
-    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 4), 240, "fourth failure")
-    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 9), 300, "capped at five minutes")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 0, panelOpen: false), 25, "pending checks poll faster")
+    expectEqual(pollInterval(hasPendingChecks: false, consecutiveFailures: 0, panelOpen: false), 90, "stable poll")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 1, panelOpen: false), 30, "first failure")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 2, panelOpen: false), 60, "second failure")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 4, panelOpen: false), 240, "fourth failure")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 9, panelOpen: false), 300, "capped at five minutes")
+}
+
+func pollIntervalIsShortWhilePanelIsOpen() {
+    expectEqual(pollInterval(hasPendingChecks: false, consecutiveFailures: 0, panelOpen: true), 10, "open panel refreshes often")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 0, panelOpen: true), 10, "open panel ignores the check state")
+    expectEqual(pollInterval(hasPendingChecks: true, consecutiveFailures: 3, panelOpen: true), 120, "backoff wins over the open panel")
+}
+
+func relativeAgeReadsAsAClock() {
+    expectEqual(relativeAge(0), "just now", "zero")
+    expectEqual(relativeAge(4.9), "just now", "under five seconds")
+    expectEqual(relativeAge(5), "5s ago", "five seconds")
+    expectEqual(relativeAge(59), "59s ago", "just under a minute")
+    expectEqual(relativeAge(60), "1m ago", "one minute")
+    expectEqual(relativeAge(3599), "59m ago", "just under an hour")
+    expectEqual(relativeAge(3600), "1h ago", "one hour")
+    expectEqual(relativeAge(7200), "2h ago", "two hours")
 }
 
 func browsableURLRejectsNonWebSchemes() {
@@ -475,6 +492,8 @@ let duplicateChecksFixture = """
 """
 
 pollIntervalAdaptsAndBacksOff()
+pollIntervalIsShortWhilePanelIsOpen()
+relativeAgeReadsAsAClock()
 browsableURLRejectsNonWebSchemes()
 runStatusStaysPendingUntilCompleted()
 runConclusionsMapToStates()

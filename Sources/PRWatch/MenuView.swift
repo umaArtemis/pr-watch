@@ -137,7 +137,10 @@ struct MenuView: View {
     private var footer: some View {
         HStack(spacing: 6) {
             if let lastUpdated = store.lastUpdated {
-                Text("Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))")
+                TimelineView(.periodic(from: lastUpdated, by: 1)) { context in
+                    Text("Updated \(relativeAge(context.date.timeIntervalSince(lastUpdated)))")
+                }
+                .help("Last refresh at \(lastUpdated.formatted(date: .omitted, time: .standard))")
             } else {
                 Text("—")
             }
