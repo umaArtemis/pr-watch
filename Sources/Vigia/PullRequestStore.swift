@@ -4,16 +4,22 @@ import SwiftUI
 @MainActor
 final class PullRequestStore: ObservableObject {
     @Published private(set) var pullRequests: [PullRequest] = []
+    @Published private(set) var login: String?
     @Published private(set) var lastUpdated: Date?
     @Published private(set) var errorMessage: String?
     @Published private(set) var isLoading = false
     @Published private(set) var annotations: [String: [Annotation]] = [:]
-    @Published private(set) var mergingID: String?
+    @Published private(set) var busyID: String?
+    @Published private(set) var notificationsUnavailable = false
     @Published var expandedID: String?
-    @Published var confirmingID: String?
+    @Published var confirmation: MergeConfirmation?
 
     private let client = GitHubClient()
+    private let notifier = Notifier()
     private var pollingTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var lastHealth: [String: Health] = [:]
+    private var consecutiveFailures = 0
 
     init() {
         startPolling()
@@ -62,18 +68,37 @@ final class PullRequestStore: ObservableObject {
     }
 
     private func nextInterval() -> Int {
-        pullRequests.contains { $0.health == .pending } ? 25 : 90
+        pollInterval(
+            hasPendingChecks: pullRequests.contains { $0.health == .pending },
+            consecutiveFailures: consecutiveFailures
+        )
     }
 
     func refresh() async {
-        guard !isLoading else { return }
+        let previous = refreshTask
+        let task = Task { [weak self] in
+            await previous?.value
+            await self?.performRefresh()
+        }
+        refreshTask = task
+        await task.value
+    }
+
+    private func performRefresh() async {
+        await notifier.requestAuthorization()
+        notificationsUnavailable = notifier.availability == .unavailable
+
         isLoading = true
         defer { isLoading = false }
 
         do {
-            let fetched = try await client.fetchPullRequests()
+            let snapshot = try await client.fetchSnapshot()
+            let fetched = snapshot.pullRequests
+            await notifyTransitions(in: fetched)
             pullRequests = fetched
+            login = snapshot.login ?? login
             errorMessage = nil
+            consecutiveFailures = 0
             lastUpdated = Date()
             annotations = annotations.filter { key, _ in fetched.contains { $0.id == key } }
             if let expandedID, let pr = fetched.first(where: { $0.id == expandedID }), !pr.failingChecks.isEmpty {
@@ -81,6 +106,36 @@ final class PullRequestStore: ObservableObject {
             }
         } catch {
             errorMessage = error.localizedDescription
+            consecutiveFailures += 1
+        }
+    }
+
+    private func notifyTransitions(in fetched: [PullRequest]) async {
+        var current: [String: Health] = [:]
+        for pr in fetched { current[pr.id] = pr.health }
+        defer { lastHealth = current }
+
+        guard !lastHealth.isEmpty else { return }
+
+        for pr in fetched {
+            guard let previous = lastHealth[pr.id], previous != pr.health else { continue }
+            let reference = "\(pr.repoName) #\(pr.number)"
+            switch pr.health {
+            case .failing:
+                await notifier.post(
+                    title: "CI quebrou · \(reference)",
+                    body: pr.title,
+                    identifier: "\(pr.id)|failing"
+                )
+            case .ready:
+                await notifier.post(
+                    title: "Pronto pra merge · \(reference)",
+                    body: pr.title,
+                    identifier: "\(pr.id)|ready"
+                )
+            default:
+                break
+            }
         }
     }
 
@@ -89,7 +144,7 @@ final class PullRequestStore: ObservableObject {
             expandedID = nil
         } else {
             expandedID = pr.id
-            confirmingID = nil
+            confirmation = nil
             if !pr.failingChecks.isEmpty, annotations[pr.id] == nil {
                 Task { await loadAnnotations(for: pr) }
             }
@@ -101,24 +156,29 @@ final class PullRequestStore: ObservableObject {
         annotations[pr.id] = result
     }
 
-    func merge(_ pr: PullRequest, method: MergeMethod) {
-        guard mergingID == nil else { return }
-        mergingID = pr.id
-        confirmingID = nil
+    func ask(_ intent: MergeIntent, for pr: PullRequest) {
+        confirmation = MergeConfirmation(pullRequestID: pr.id, intent: intent)
+    }
+
+    func perform(_ action: PullRequestAction, on pr: PullRequest) {
+        guard busyID == nil else { return }
+        busyID = pr.id
+        confirmation = nil
         Task {
             do {
-                try await client.merge(pr, method: method)
-                mergingID = nil
-                await refresh()
+                try await client.perform(action, on: pr)
+                errorMessage = nil
+                busyID = nil
             } catch {
                 errorMessage = error.localizedDescription
-                mergingID = nil
+                busyID = nil
             }
+            await refresh()
         }
     }
 
     func open(_ urlString: String?) {
-        guard let urlString, let url = URL(string: urlString) else { return }
+        guard let url = browsableURL(urlString) else { return }
         NSWorkspace.shared.open(url)
     }
 }

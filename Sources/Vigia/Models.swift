@@ -36,21 +36,17 @@ enum CheckState: String, Sendable, Hashable {
     var isPending: Bool { self == .pending }
 }
 
-struct Check: Identifiable, Sendable, Hashable {
+struct Check: Sendable, Hashable {
     let name: String
     let state: CheckState
     let url: String?
-
-    var id: String { name }
 }
 
-struct Annotation: Identifiable, Sendable, Hashable {
+struct Annotation: Sendable, Hashable {
     let checkName: String
     let title: String
     let message: String
     let path: String
-
-    var id: String { checkName + path + message }
 }
 
 enum MergeMethod: String, Sendable, CaseIterable {
@@ -67,6 +63,38 @@ enum MergeMethod: String, Sendable, CaseIterable {
     }
 
     var flag: String { "--\(rawValue)" }
+}
+
+enum MergeIntent: Sendable, Equatable {
+    case now
+    case whenChecksPass
+}
+
+struct MergeConfirmation: Sendable, Equatable {
+    let pullRequestID: String
+    let intent: MergeIntent
+}
+
+enum PullRequestAction: Sendable {
+    case merge(MergeMethod)
+    case enableAutoMerge(MergeMethod)
+    case disableAutoMerge
+    case updateBranch
+}
+
+func pollInterval(hasPendingChecks: Bool, consecutiveFailures: Int) -> Int {
+    guard consecutiveFailures == 0 else {
+        return min(30 << min(consecutiveFailures - 1, 4), 300)
+    }
+    return hasPendingChecks ? 25 : 90
+}
+
+func browsableURL(_ string: String?) -> URL? {
+    guard let string,
+          let url = URL(string: string),
+          let scheme = url.scheme?.lowercased(),
+          scheme == "https" || scheme == "http" else { return nil }
+    return url
 }
 
 enum Health: Int, Sendable, Comparable {
@@ -92,6 +120,8 @@ struct PullRequest: Identifiable, Sendable {
     let reviewDecision: String?
     let checks: [Check]
     let allowedMerges: [MergeMethod]
+    let autoMergeAllowed: Bool
+    let autoMergeEnabled: Bool
 
     var id: String { "\(repo)#\(number)" }
 
@@ -116,6 +146,14 @@ struct PullRequest: Identifiable, Sendable {
         guard failingChecks.isEmpty, pendingChecks.isEmpty else { return false }
         return ["CLEAN", "UNSTABLE", "HAS_HOOKS"].contains(mergeStateStatus)
     }
+
+    var canEnableAutoMerge: Bool {
+        guard autoMergeAllowed, !autoMergeEnabled, !isDraft, !canMerge else { return false }
+        guard failingChecks.isEmpty, mergeable != "CONFLICTING" else { return false }
+        return ["BLOCKED", "BEHIND", "UNSTABLE", "UNKNOWN", "CLEAN"].contains(mergeStateStatus)
+    }
+
+    var canUpdateBranch: Bool { !isDraft && mergeStateStatus == "BEHIND" }
 
     var blockReason: String? {
         if isDraft { return "Rascunho" }

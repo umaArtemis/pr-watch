@@ -50,7 +50,7 @@ struct MenuView: View {
     }
 
     private var summaryLine: String {
-        if store.pullRequests.isEmpty { return "@umaArtemis" }
+        if store.pullRequests.isEmpty { return store.login.map { "@\($0)" } ?? "—" }
         var parts: [String] = []
         if store.failingCount > 0 { parts.append("\(store.failingCount) com falha") }
         if store.pendingCount > 0 { parts.append("\(store.pendingCount) rodando") }
@@ -126,6 +126,11 @@ struct MenuView: View {
                 Text("· erro ao atualizar").foregroundStyle(.orange)
             }
 
+            if store.notificationsUnavailable {
+                Image(systemName: "bell.slash")
+                    .help("Notificações desligadas. Mova o app para ~/Applications e autorize em Ajustes → Notificações.")
+            }
+
             Spacer()
 
             Button("Abrir no GitHub") {
@@ -153,13 +158,15 @@ struct PRRow: View {
     @State private var isHovering = false
 
     private var isExpanded: Bool { store.expandedID == pr.id }
-    private var isConfirming: Bool { store.confirmingID == pr.id }
-    private var isMerging: Bool { store.mergingID == pr.id }
+    private var confirmationIntent: MergeIntent? {
+        store.confirmation.flatMap { $0.pullRequestID == pr.id ? $0.intent : nil }
+    }
+    private var isBusy: Bool { store.busyID == pr.id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             summary
-            if isConfirming { confirmStrip }
+            if let intent = confirmationIntent { confirmStrip(intent) }
             if isExpanded { details }
         }
         .background(isHovering ? Color.primary.opacity(0.045) : .clear)
@@ -193,23 +200,17 @@ struct PRRow: View {
 
                 HStack(spacing: 5) {
                     checksBadge
-                    if let reason = pr.blockReason {
+                    if pr.autoMergeEnabled {
+                        Badge(text: "auto-merge", tone: .blue)
+                    } else if pr.canUpdateBranch {
+                        EmptyView()
+                    } else if let reason = pr.blockReason {
                         Badge(text: reason, tone: pr.health == .failing ? .red : .neutral)
                     } else if let review = pr.reviewLabel {
                         Badge(text: review, tone: pr.reviewDecision == "APPROVED" ? .green : .neutral)
                     }
-                    Spacer(minLength: 0)
-                    if pr.canMerge && !isConfirming {
-                        Button {
-                            store.confirmingID = pr.id
-                        } label: {
-                            Text(isMerging ? "Mergeando…" : "Merge")
-                                .font(.system(size: 11, weight: .semibold))
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .disabled(isMerging || store.mergingID != nil)
-                    }
+                    Spacer(minLength: 4)
+                    actions
                 }
                 .padding(.top, 1)
             }
@@ -233,6 +234,38 @@ struct PRRow: View {
         }
     }
 
+    @ViewBuilder
+    private var actions: some View {
+        if isBusy {
+            ProgressView()
+                .controlSize(.small)
+                .scaleEffect(0.7)
+                .frame(height: 16)
+        } else if confirmationIntent == nil {
+            HStack(spacing: 5) {
+                if pr.canUpdateBranch {
+                    Button("Atualizar") { store.perform(.updateBranch, on: pr) }
+                        .controlSize(.small)
+                        .font(.system(size: 11))
+                        .help("Trazer \(pr.baseRef) para dentro da branch")
+                }
+
+                if pr.canMerge {
+                    Button("Merge") { store.ask(.now, for: pr) }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .font(.system(size: 11, weight: .semibold))
+                } else if pr.canEnableAutoMerge {
+                    Button("Auto-merge") { store.ask(.whenChecksPass, for: pr) }
+                        .controlSize(.small)
+                        .font(.system(size: 11))
+                        .help("Mergear sozinho quando os checks obrigatórios passarem")
+                }
+            }
+            .disabled(store.busyID != nil)
+        }
+    }
+
     private var checksBadge: some View {
         Group {
             if pr.checks.isEmpty {
@@ -247,19 +280,22 @@ struct PRRow: View {
         }
     }
 
-    private var confirmStrip: some View {
+    private func confirmStrip(_ intent: MergeIntent) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrow.triangle.merge")
+            Image(systemName: intent == .now ? "arrow.triangle.merge" : "clock.arrow.circlepath")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            Text("Mergear em \(pr.baseRef)?")
+            Text(intent == .now ? "Mergear em \(pr.baseRef)?" : "Auto-merge em \(pr.baseRef)?")
+                .fixedSize()
                 .font(.system(size: 11.5, weight: .medium))
-            Spacer()
+            Spacer(minLength: 4)
             ForEach(pr.allowedMerges, id: \.self) { method in
-                Button(method.label) { store.merge(pr, method: method) }
-                    .controlSize(.small)
+                Button(method.label) {
+                    store.perform(intent == .now ? .merge(method) : .enableAutoMerge(method), on: pr)
+                }
+                .controlSize(.small)
             }
-            Button("Cancelar") { store.confirmingID = nil }
+            Button("Cancelar") { store.confirmation = nil }
                 .controlSize(.small)
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -280,13 +316,17 @@ struct PRRow: View {
                     .padding(.vertical, 8)
             }
 
-            ForEach(pr.checks) { check in
-                CheckRow(check: check, annotations: annotations(for: check))
+            ForEach(pr.checks.indices, id: \.self) { index in
+                CheckRow(check: pr.checks[index], annotations: annotations(for: pr.checks[index]))
             }
 
             HStack(spacing: 10) {
                 Button("Abrir PR") { store.open(pr.url) }
                 Button("Ver checks") { store.open(pr.url + "/checks") }
+                if pr.autoMergeEnabled {
+                    Button("Cancelar auto-merge") { store.perform(.disableAutoMerge, on: pr) }
+                        .disabled(store.busyID != nil)
+                }
             }
             .controlSize(.small)
             .font(.system(size: 11))
@@ -330,8 +370,8 @@ struct CheckRow: View {
                 }
             }
 
-            ForEach(annotations) { annotation in
-                Text(annotation.message)
+            ForEach(annotations.indices, id: \.self) { index in
+                Text(annotations[index].message)
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -386,7 +426,7 @@ struct StateGlyph: View {
 }
 
 struct Badge: View {
-    enum Tone { case red, green, orange, neutral }
+    enum Tone { case red, green, orange, blue, neutral }
 
     let text: String
     let tone: Tone
@@ -405,6 +445,7 @@ struct Badge: View {
         case .red: return .red
         case .green: return .green
         case .orange: return .orange
+        case .blue: return .blue
         case .neutral: return .secondary
         }
     }

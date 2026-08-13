@@ -1,5 +1,6 @@
 #!/bin/zsh
 # Compila e monta o bundle "Meus PRs.app" em ./dist
+# Com --install, substitui a cópia em ~/Applications e reabre o app.
 set -e
 cd "$(dirname "$0")"
 
@@ -30,9 +31,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0</string>
+    <string>1.1</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -46,3 +47,13 @@ PLIST
 codesign --force --sign - "$APP"
 
 echo "OK: $APP"
+
+if [[ "$1" == "--install" ]]; then
+    DEST="$HOME/Applications/Meus PRs.app"
+    pkill -f "Meus PRs.app/Contents/MacOS/Vigia" 2>/dev/null || true
+    rm -rf "$DEST"
+    mkdir -p "$HOME/Applications"
+    cp -R "$APP" "$DEST"
+    open "$DEST"
+    echo "OK: $DEST"
+fi

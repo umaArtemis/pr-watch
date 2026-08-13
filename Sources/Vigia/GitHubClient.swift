@@ -3,6 +3,7 @@ import Foundation
 enum GitHubError: LocalizedError {
     case ghNotFound
     case notAuthenticated
+    case timedOut
     case commandFailed(String)
 
     var errorDescription: String? {
@@ -11,10 +12,17 @@ enum GitHubError: LocalizedError {
             return "GitHub CLI (gh) não encontrado. Instale com: brew install gh"
         case .notAuthenticated:
             return "gh não está autenticado. Rode: gh auth login"
+        case .timedOut:
+            return "O gh não respondeu a tempo."
         case .commandFailed(let message):
             return message
         }
     }
+}
+
+struct Snapshot: Sendable {
+    let login: String?
+    let pullRequests: [PullRequest]
 }
 
 struct GitHubClient: Sendable {
@@ -33,11 +41,13 @@ struct GitHubClient: Sendable {
             mergeable
             mergeStateStatus
             reviewDecision
+            autoMergeRequest { enabledAt }
             repository {
               nameWithOwner
               squashMergeAllowed
               mergeCommitAllowed
               rebaseMergeAllowed
+              autoMergeAllowed
             }
             commits(last: 1) {
               nodes {
@@ -100,14 +110,19 @@ struct GitHubClient: Sendable {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    func fetchPullRequests() async throws -> [PullRequest] {
+    func fetchSnapshot() async throws -> Snapshot {
         let data = try await Self.run(["api", "graphql", "-f", "query=\(Self.searchQuery)"])
+        return try Self.decodeSnapshot(from: data)
+    }
+
+    static func decodeSnapshot(from data: Data) throws -> Snapshot {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let payload = try decoder.decode(SearchPayload.self, from: data)
-        return payload.data.search.nodes.compactMap(\.?.pullRequest).sorted {
+        let sorted = payload.data.search.nodes.compactMap(\.?.pullRequest).sorted {
             $0.sortKey.0 != $1.sortKey.0 ? $0.sortKey.0 < $1.sortKey.0 : $0.sortKey.1 > $1.sortKey.1
         }
+        return Snapshot(login: payload.data.viewer?.login, pullRequests: sorted)
     }
 
     func fetchFailureAnnotations(for pr: PullRequest) async throws -> [Annotation] {
@@ -132,15 +147,31 @@ struct GitHubClient: Sendable {
         }
     }
 
-    func merge(_ pr: PullRequest, method: MergeMethod) async throws {
-        _ = try await Self.run(["pr", "merge", pr.url, method.flag])
+    func perform(_ action: PullRequestAction, on pr: PullRequest) async throws {
+        _ = try await Self.run(Self.arguments(for: action, on: pr), timeout: 90)
+    }
+
+    static func arguments(for action: PullRequestAction, on pr: PullRequest) -> [String] {
+        switch action {
+        case .merge(let method):
+            return ["pr", "merge", pr.url, method.flag]
+        case .enableAutoMerge(let method):
+            return ["pr", "merge", pr.url, method.flag, "--auto"]
+        case .disableAutoMerge:
+            return ["pr", "merge", pr.url, "--disable-auto"]
+        case .updateBranch:
+            return ["pr", "update-branch", pr.url]
+        }
     }
 
     @discardableResult
-    private static func run(_ arguments: [String]) async throws -> Data {
+    private static func run(_ arguments: [String], timeout: TimeInterval = 30) async throws -> Data {
         guard let executable = locateGH() else { throw GitHubError.ghNotFound }
+        return try await execute(executable, arguments, timeout: timeout)
+    }
 
-        return try await withCheckedThrowingContinuation { continuation in
+    static func execute(_ executable: String, _ arguments: [String], timeout: TimeInterval) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executable)
@@ -156,6 +187,7 @@ struct GitHubClient: Sendable {
                 let errorPipe = Pipe()
                 process.standardOutput = output
                 process.standardError = errorPipe
+                process.standardInput = FileHandle.nullDevice
 
                 do {
                     try process.run()
@@ -164,21 +196,38 @@ struct GitHubClient: Sendable {
                     return
                 }
 
-                let outputData = output.fileHandleForReading.readDataToEndOfFile()
-                let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+                var outputData = Data()
+                var errorData = Data()
+                let drained = DispatchGroup()
+
+                drained.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    outputData = output.fileHandleForReading.readDataToEndOfFile()
+                    drained.leave()
+                }
+
+                drained.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
+                    drained.leave()
+                }
+
+                guard drained.wait(timeout: .now() + timeout) == .success else {
+                    process.terminate()
+                    if drained.wait(timeout: .now() + 3) == .timedOut {
+                        kill(process.processIdentifier, SIGKILL)
+                        _ = drained.wait(timeout: .now() + 2)
+                    }
+                    continuation.resume(throwing: GitHubError.timedOut)
+                    return
+                }
+
                 process.waitUntilExit()
 
                 guard process.terminationStatus == 0 else {
                     let message = String(decoding: errorData, as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    if message.localizedCaseInsensitiveContains("auth login")
-                        || message.localizedCaseInsensitiveContains("not logged") {
-                        continuation.resume(throwing: GitHubError.notAuthenticated)
-                    } else {
-                        continuation.resume(
-                            throwing: GitHubError.commandFailed(message.isEmpty ? "Falha ao executar gh" : message)
-                        )
-                    }
+                    continuation.resume(throwing: classify(message))
                     return
                 }
 
@@ -186,13 +235,26 @@ struct GitHubClient: Sendable {
             }
         }
     }
+
+    static func classify(_ message: String) -> GitHubError {
+        if message.localizedCaseInsensitiveContains("auth login")
+            || message.localizedCaseInsensitiveContains("not logged") {
+            return .notAuthenticated
+        }
+        return .commandFailed(message.isEmpty ? "Falha ao executar gh" : message)
+    }
 }
 
-private struct SearchPayload: Decodable {
+struct SearchPayload: Decodable {
     let data: Container
 
     struct Container: Decodable {
+        let viewer: Viewer?
         let search: Search
+    }
+
+    struct Viewer: Decodable {
+        let login: String
     }
 
     struct Search: Decodable {
@@ -204,7 +266,7 @@ private struct SearchPayload: Decodable {
 
         private enum CodingKeys: String, CodingKey {
             case number, title, url, isDraft, updatedAt, baseRefName
-            case mergeable, mergeStateStatus, reviewDecision, repository, commits
+            case mergeable, mergeStateStatus, reviewDecision, repository, commits, autoMergeRequest
         }
 
         init(from decoder: Decoder) throws {
@@ -235,9 +297,15 @@ private struct SearchPayload: Decodable {
                 mergeStateStatus: try container.decodeIfPresent(String.self, forKey: .mergeStateStatus) ?? "UNKNOWN",
                 reviewDecision: try container.decodeIfPresent(String.self, forKey: .reviewDecision),
                 checks: contexts.compactMap(\.check),
-                allowedMerges: allowed.isEmpty ? [.squash] : allowed
+                allowedMerges: allowed.isEmpty ? [.squash] : allowed,
+                autoMergeAllowed: repository.autoMergeAllowed ?? false,
+                autoMergeEnabled: try container.decodeIfPresent(AutoMergeRequest.self, forKey: .autoMergeRequest) != nil
             )
         }
+    }
+
+    struct AutoMergeRequest: Decodable {
+        let enabledAt: String?
     }
 
     struct Repository: Decodable {
@@ -245,6 +313,7 @@ private struct SearchPayload: Decodable {
         let squashMergeAllowed: Bool
         let mergeCommitAllowed: Bool
         let rebaseMergeAllowed: Bool
+        let autoMergeAllowed: Bool?
     }
 
     struct Commits: Decodable {
@@ -330,13 +399,13 @@ private struct AnnotationsPayload: Decodable {
         let contexts: Contexts
     }
 
-    struct Contexts: Decodable {
-        let nodes: [ContextNode]
-    }
-
     struct ContextNode: Decodable {
         let name: String?
         let annotations: AnnotationList?
+    }
+
+    struct Contexts: Decodable {
+        let nodes: [ContextNode]
     }
 
     struct AnnotationList: Decodable {
