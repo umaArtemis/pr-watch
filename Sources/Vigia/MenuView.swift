@@ -100,8 +100,8 @@ struct MenuView: View {
                 }
                 .measuring(ListHeightKey.self)
             }
-            .fixedSize(horizontal: false, vertical: true)
             .frame(maxHeight: Self.maxListHeight, alignment: .top)
+            .clipped()
         }
     }
 
