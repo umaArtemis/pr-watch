@@ -34,6 +34,10 @@ laranja se ainda está rodando, verde se tem PR pronto para merge.
   "Atualizar" traz a base para dentro da branch sem sair do widget.
 - **Notificação de virada** — avisa quando um PR quebra o CI ou fica
   pronto para merge, sem depender de você olhar a barra de menu.
+- **Atalho global** — `⌥P` abre e fecha o painel de qualquer lugar, sem
+  precisar mirar no ícone da barra, e já dispara uma atualização ao abrir.
+  Enquanto o app roda, essa combinação deixa de digitar `π`; para trocar,
+  edite `GlobalHotKey.optionP` em `Sources/Vigia/GlobalHotKey.swift`.
 - **Atualização adaptativa** — a cada 25s enquanto houver check rodando,
   a cada 90s quando está tudo estável, com recuo progressivo (até 5 min)
   quando o `gh` falha. Também atualiza ao abrir o popover.
@@ -65,7 +69,11 @@ Os testes rodam sem Xcode, compilando as fontes puras direto:
 
 ## Abrir no login
 
-Ajustes do Sistema → Geral → Itens de Início de Sessão → "+" → "Meus PRs.app".
+O app se registra sozinho como item de início de sessão na primeira vez que
+roda, via `SMAppService`. Para desligar: Ajustes do Sistema → Geral → Itens
+de Início de Sessão. Ele respeita a escolha e não volta a se registrar; para
+religar pelo app, `defaults delete com.artemis.vigia loginItemRegistered` e
+abra de novo.
 
 ## Observações
 

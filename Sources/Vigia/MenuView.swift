@@ -28,7 +28,6 @@ struct MenuView: View {
         .onPreferenceChange(ChromeHeightKey.self) { chromeHeight = $0 }
         .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
         .background(WindowSizeSync(desiredHeight: desiredHeight))
-        .task { await store.refresh() }
     }
 
     private var desiredHeight: CGFloat {
