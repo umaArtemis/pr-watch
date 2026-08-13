@@ -94,7 +94,13 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         positionPanel()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        store.setPanelOpen(true)
         Task { await store.refresh() }
+    }
+
+    private func hide() {
+        panel.orderOut(nil)
+        store.setPanelOpen(false)
     }
 
     private func positionPanel() {

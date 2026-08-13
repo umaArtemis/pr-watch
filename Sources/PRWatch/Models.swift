@@ -82,11 +82,19 @@ enum PullRequestAction: Sendable {
     case updateBranch
 }
 
-func pollInterval(hasPendingChecks: Bool, consecutiveFailures: Int) -> Int {
+func pollInterval(hasPendingChecks: Bool, consecutiveFailures: Int, panelOpen: Bool) -> Int {
     guard consecutiveFailures == 0 else {
         return min(30 << min(consecutiveFailures - 1, 4), 300)
     }
+    if panelOpen { return 10 }
     return hasPendingChecks ? 25 : 90
+}
+
+func relativeAge(_ seconds: TimeInterval) -> String {
+    if seconds < 5 { return "just now" }
+    if seconds < 60 { return "\(Int(seconds))s ago" }
+    if seconds < 3600 { return "\(Int(seconds / 60))m ago" }
+    return "\(Int(seconds / 3600))h ago"
 }
 
 func browsableURL(_ string: String?) -> URL? {
