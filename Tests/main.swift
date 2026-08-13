@@ -22,9 +22,9 @@ func expectFalse(_ value: Bool, _ label: String, line: Int = #line) {
 }
 
 func makePullRequest(
-    repo: String = "umaArtemis/vigia",
+    repo: String = "umaArtemis/pr-watch",
     number: Int = 1,
-    url: String = "https://github.com/umaArtemis/vigia/pull/1",
+    url: String = "https://github.com/umaArtemis/pr-watch/pull/1",
     isDraft: Bool = false,
     mergeable: String = "MERGEABLE",
     mergeStateStatus: String = "CLEAN",
@@ -36,7 +36,7 @@ func makePullRequest(
     PullRequest(
         repo: repo,
         number: number,
-        title: "Título",
+        title: "Title",
         url: url,
         isDraft: isDraft,
         updatedAt: Date(timeIntervalSince1970: 0),
@@ -207,21 +207,21 @@ func updateBranchOnlyWhenBehind() {
 func blockReasonUsesReviewDecision() {
     expectEqual(
         makePullRequest(mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED").blockReason,
-        "Falta aprovação",
+        "Needs approval",
         "review required"
     )
     expectEqual(
         makePullRequest(mergeStateStatus: "BLOCKED", reviewDecision: "CHANGES_REQUESTED").blockReason,
-        "Mudanças solicitadas",
+        "Changes requested",
         "changes requested"
     )
     expectEqual(
         makePullRequest(mergeStateStatus: "BLOCKED").blockReason,
-        "Bloqueado pelas regras do repo",
+        "Blocked by branch rules",
         "blocked without review decision"
     )
-    expectEqual(makePullRequest(mergeStateStatus: "BEHIND").blockReason, "Desatualizado com main", "behind")
-    expectEqual(makePullRequest(mergeStateStatus: "DIRTY").blockReason, "Conflito com main", "dirty")
+    expectEqual(makePullRequest(mergeStateStatus: "BEHIND").blockReason, "Behind main", "behind")
+    expectEqual(makePullRequest(mergeStateStatus: "DIRTY").blockReason, "Conflicts with main", "dirty")
     expectEqual(makePullRequest().blockReason, nil, "clean has no reason")
 }
 
@@ -245,7 +245,7 @@ func checkProgressCountsSettledChecks() {
 }
 
 func repoNameDropsOwner() {
-    expectEqual(makePullRequest(repo: "umaArtemis/vigia").repoName, "vigia", "repo name")
+    expectEqual(makePullRequest(repo: "umaArtemis/pr-watch").repoName, "pr-watch", "repo name")
 }
 
 func decodesBothCheckShapesAndSorts() throws {
@@ -278,7 +278,7 @@ func decodesDuplicateCheckNames() throws {
 }
 
 func buildsCommandArguments() {
-    let pr = makePullRequest(url: "https://github.com/umaArtemis/vigia/pull/7")
+    let pr = makePullRequest(url: "https://github.com/umaArtemis/pr-watch/pull/7")
     expectEqual(
         GitHubClient.arguments(for: .merge(.squash), on: pr),
         ["pr", "merge", pr.url, "--squash"],
@@ -307,7 +307,7 @@ func classifiesAuthenticationFailure() {
         GitHubError.notAuthenticated.errorDescription,
         "auth login hint"
     )
-    expectEqual(GitHubClient.classify("").errorDescription, "Falha ao executar gh", "empty stderr")
+    expectEqual(GitHubClient.classify("").errorDescription, "Could not run gh", "empty stderr")
     expectEqual(GitHubClient.classify("boom").errorDescription, "boom", "verbatim stderr")
 }
 
@@ -320,8 +320,8 @@ let searchFixture = """
         {},
         {
           "number": 1,
-          "title": "Corrige o parser",
-          "url": "https://github.com/umaArtemis/vigia/pull/1",
+          "title": "Fix the parser",
+          "url": "https://github.com/umaArtemis/pr-watch/pull/1",
           "isDraft": false,
           "updatedAt": "2026-08-13T10:00:00Z",
           "baseRefName": "main",
@@ -330,7 +330,7 @@ let searchFixture = """
           "reviewDecision": "APPROVED",
           "autoMergeRequest": null,
           "repository": {
-            "nameWithOwner": "umaArtemis/vigia",
+            "nameWithOwner": "umaArtemis/pr-watch",
             "squashMergeAllowed": true,
             "mergeCommitAllowed": false,
             "rebaseMergeAllowed": true,
@@ -355,8 +355,8 @@ let searchFixture = """
         },
         {
           "number": 2,
-          "title": "Adiciona notificações",
-          "url": "https://github.com/umaArtemis/vigia/pull/2",
+          "title": "Add notifications",
+          "url": "https://github.com/umaArtemis/pr-watch/pull/2",
           "isDraft": false,
           "updatedAt": "2026-08-13T11:00:00Z",
           "baseRefName": "main",
@@ -365,7 +365,7 @@ let searchFixture = """
           "reviewDecision": "APPROVED",
           "autoMergeRequest": { "enabledAt": "2026-08-13T11:05:00Z" },
           "repository": {
-            "nameWithOwner": "umaArtemis/vigia",
+            "nameWithOwner": "umaArtemis/pr-watch",
             "squashMergeAllowed": true,
             "mergeCommitAllowed": true,
             "rebaseMergeAllowed": true,
@@ -389,8 +389,8 @@ let searchFixture = """
         },
         {
           "number": 3,
-          "title": "Atualiza README",
-          "url": "https://github.com/umaArtemis/vigia/pull/3",
+          "title": "Update README",
+          "url": "https://github.com/umaArtemis/pr-watch/pull/3",
           "isDraft": false,
           "updatedAt": "2026-08-13T09:00:00Z",
           "baseRefName": "main",
@@ -399,7 +399,7 @@ let searchFixture = """
           "reviewDecision": null,
           "autoMergeRequest": null,
           "repository": {
-            "nameWithOwner": "umaArtemis/vigia",
+            "nameWithOwner": "umaArtemis/pr-watch",
             "squashMergeAllowed": true,
             "mergeCommitAllowed": false,
             "rebaseMergeAllowed": false,
@@ -435,8 +435,8 @@ let duplicateChecksFixture = """
       "nodes": [
         {
           "number": 9,
-          "title": "Dois workflows com o mesmo job",
-          "url": "https://github.com/umaArtemis/vigia/pull/9",
+          "title": "Two workflows with the same job name",
+          "url": "https://github.com/umaArtemis/pr-watch/pull/9",
           "isDraft": false,
           "updatedAt": "2026-08-13T12:00:00Z",
           "baseRefName": "main",
@@ -445,7 +445,7 @@ let duplicateChecksFixture = """
           "reviewDecision": null,
           "autoMergeRequest": null,
           "repository": {
-            "nameWithOwner": "umaArtemis/vigia",
+            "nameWithOwner": "umaArtemis/pr-watch",
             "squashMergeAllowed": true,
             "mergeCommitAllowed": false,
             "rebaseMergeAllowed": false,
@@ -500,10 +500,10 @@ await failedCommandReportsStderr()
 await hangingCommandTimesOut()
 
 if failures.isEmpty {
-    print("\(performed) checks, tudo passou.")
+    print("\(performed) checks, all passed.")
     exit(0)
 }
 
-print("\(performed) checks, \(failures.count) falharam:")
+print("\(performed) checks, \(failures.count) failed:")
 for failure in failures { print("  " + failure) }
 exit(1)

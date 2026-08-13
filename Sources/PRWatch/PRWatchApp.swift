@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-enum Vigia {
+enum PRWatch {
     static func main() {
         let application = NSApplication.shared
         let delegate = AppDelegate()

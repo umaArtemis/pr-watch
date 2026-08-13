@@ -132,13 +132,13 @@ final class PullRequestStore: ObservableObject {
             switch pr.health {
             case .failing:
                 await notifier.post(
-                    title: "CI quebrou · \(reference)",
+                    title: "CI failed · \(reference)",
                     body: pr.title,
                     identifier: "\(pr.id)|failing"
                 )
             case .ready:
                 await notifier.post(
-                    title: "Pronto pra merge · \(reference)",
+                    title: "Ready to merge · \(reference)",
                     body: pr.title,
                     identifier: "\(pr.id)|ready"
                 )

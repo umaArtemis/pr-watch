@@ -1,16 +1,16 @@
 #!/bin/zsh
-# Compila e monta o bundle "Meus PRs.app" em ./dist
-# Com --install, substitui a cópia em ~/Applications e reabre o app.
+# Builds "PR Watch.app" into ./dist
+# With --install, replaces the copy in ~/Applications and relaunches the app.
 set -e
 cd "$(dirname "$0")"
 
 swift build -c release
 
-APP="dist/Meus PRs.app"
+APP="dist/PR Watch.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp .build/release/Vigia "$APP/Contents/MacOS/Vigia"
+cp .build/release/PRWatch "$APP/Contents/MacOS/PRWatch"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -19,21 +19,21 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>Vigia</string>
+    <string>PRWatch</string>
     <key>CFBundleIdentifier</key>
-    <string>com.artemis.vigia</string>
+    <string>com.artemis.prwatch</string>
     <key>CFBundleName</key>
-    <string>Meus PRs</string>
+    <string>PR Watch</string>
     <key>CFBundleDisplayName</key>
-    <string>Meus PRs</string>
+    <string>PR Watch</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.1</string>
+    <string>1.4</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>5</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -49,8 +49,8 @@ codesign --force --sign - "$APP"
 echo "OK: $APP"
 
 if [[ "$1" == "--install" ]]; then
-    DEST="$HOME/Applications/Meus PRs.app"
-    pkill -f "Meus PRs.app/Contents/MacOS/Vigia" 2>/dev/null || true
+    DEST="$HOME/Applications/PR Watch.app"
+    pkill -f "PR Watch.app/Contents/MacOS/PRWatch" 2>/dev/null || true
     rm -rf "$DEST"
     mkdir -p "$HOME/Applications"
     cp -R "$APP" "$DEST"

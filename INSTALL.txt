@@ -1,0 +1,32 @@
+PR Watch — keeps an eye on your pull requests from the menu bar
+
+1. Drag "PR Watch.app" onto the Applications folder next to it.
+
+2. The app is not signed with an Apple Developer account, so macOS blocks
+   the first launch. To allow it:
+
+   Open the app (double click). A warning will say Apple could not verify
+   the developer. Click "Done".
+
+   Go to System Settings → Privacy & Security, scroll to the bottom and
+   click "Open Anyway" next to the message about PR Watch. Confirm with
+   your password or Touch ID.
+
+   This is a one time thing. It opens normally from then on.
+
+   If you prefer the Terminal, this does the same:
+   xattr -dr com.apple.quarantine "/Applications/PR Watch.app"
+
+3. The app reads your pull requests through the GitHub CLI, so it never
+   stores a token of its own:
+
+   brew install gh
+   gh auth login
+
+4. The icon shows up in the menu bar. Press ⌥P to open and close the panel.
+   The app adds itself to your login items; to turn that off, go to System
+   Settings → General → Login Items.
+
+Notifications for broken CI and ready to merge only work while the app
+lives in Applications — from anywhere else macOS denies the permission
+without asking.

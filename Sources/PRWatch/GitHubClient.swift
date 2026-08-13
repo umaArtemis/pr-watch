@@ -9,11 +9,11 @@ enum GitHubError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .ghNotFound:
-            return "GitHub CLI (gh) não encontrado. Instale com: brew install gh"
+            return "GitHub CLI (gh) not found. Install it with: brew install gh"
         case .notAuthenticated:
-            return "gh não está autenticado. Rode: gh auth login"
+            return "gh is not authenticated. Run: gh auth login"
         case .timedOut:
-            return "O gh não respondeu a tempo."
+            return "gh did not respond in time."
         case .commandFailed(let message):
             return message
         }
@@ -241,7 +241,7 @@ struct GitHubClient: Sendable {
             || message.localizedCaseInsensitiveContains("not logged") {
             return .notAuthenticated
         }
-        return .commandFailed(message.isEmpty ? "Falha ao executar gh" : message)
+        return .commandFailed(message.isEmpty ? "Could not run gh" : message)
     }
 }
 

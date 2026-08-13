@@ -124,9 +124,9 @@ final class StatusItemController: NSObject, NSWindowDelegate {
 
 func menuBarIcon(symbol: String, color: NSColor) -> NSImage {
     let configuration = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold)
-    let fallback = NSImage(systemSymbolName: "circle", accessibilityDescription: "Vigia")!
+    let fallback = NSImage(systemSymbolName: "circle", accessibilityDescription: "PR Watch")!
 
-    guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: "Vigia"),
+    guard let base = NSImage(systemSymbolName: symbol, accessibilityDescription: "PR Watch"),
           let glyph = base.withSymbolConfiguration(configuration) else {
         return fallback
     }

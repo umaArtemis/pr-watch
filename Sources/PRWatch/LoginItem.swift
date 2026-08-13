@@ -19,7 +19,7 @@ enum LoginItem {
             try service.register()
             defaults.set(true, forKey: registeredKey)
         } catch {
-            NSLog("Vigia: não consegui registrar o item de início de sessão — %@", error.localizedDescription)
+            NSLog("PR Watch: could not register the login item — %@", error.localizedDescription)
         }
     }
 }

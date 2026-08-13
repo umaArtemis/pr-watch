@@ -161,16 +161,16 @@ struct PullRequest: Identifiable, Sendable {
     var canUpdateBranch: Bool { !isDraft && mergeStateStatus == "BEHIND" }
 
     var blockReason: String? {
-        if isDraft { return "Rascunho" }
+        if isDraft { return "Draft" }
         switch mergeStateStatus {
-        case "DIRTY": return "Conflito com \(baseRef)"
-        case "BEHIND": return "Desatualizado com \(baseRef)"
-        case "UNKNOWN": return "Calculando…"
+        case "DIRTY": return "Conflicts with \(baseRef)"
+        case "BEHIND": return "Behind \(baseRef)"
+        case "UNKNOWN": return "Checking…"
         case "BLOCKED":
             switch reviewDecision {
-            case "CHANGES_REQUESTED": return "Mudanças solicitadas"
-            case "REVIEW_REQUIRED": return "Falta aprovação"
-            default: return !failingChecks.isEmpty ? "Check obrigatório falhou" : "Bloqueado pelas regras do repo"
+            case "CHANGES_REQUESTED": return "Changes requested"
+            case "REVIEW_REQUIRED": return "Needs approval"
+            default: return !failingChecks.isEmpty ? "Required check failed" : "Blocked by branch rules"
             }
         default: return nil
         }
@@ -178,9 +178,9 @@ struct PullRequest: Identifiable, Sendable {
 
     var reviewLabel: String? {
         switch reviewDecision {
-        case "APPROVED": return "Aprovado"
-        case "CHANGES_REQUESTED": return "Mudanças pedidas"
-        case "REVIEW_REQUIRED": return "Aguardando review"
+        case "APPROVED": return "Approved"
+        case "CHANGES_REQUESTED": return "Changes requested"
+        case "REVIEW_REQUIRED": return "Review required"
         default: return nil
         }
     }

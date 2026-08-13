@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Vigia",
+    name: "PRWatch",
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(
-            name: "Vigia",
-            path: "Sources/Vigia"
+            name: "PRWatch",
+            path: "Sources/PRWatch"
         )
     ]
 )

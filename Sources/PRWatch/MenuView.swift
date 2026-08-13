@@ -38,7 +38,7 @@ struct MenuView: View {
     private var header: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Meus Pull Requests")
+                Text("My Pull Requests")
                     .font(.system(size: 13, weight: .semibold))
                 Text(summaryLine)
                     .font(.system(size: 11))
@@ -62,7 +62,7 @@ struct MenuView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Atualizar agora")
+            .help("Refresh now")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -71,13 +71,13 @@ struct MenuView: View {
     private var summaryLine: String {
         if store.pullRequests.isEmpty { return store.login.map { "@\($0)" } ?? "—" }
         var parts: [String] = []
-        if store.failingCount > 0 { parts.append("\(store.failingCount) com falha") }
-        if store.pendingCount > 0 { parts.append("\(store.pendingCount) rodando") }
+        if store.failingCount > 0 { parts.append("\(store.failingCount) failing") }
+        if store.pendingCount > 0 { parts.append("\(store.pendingCount) running") }
         if store.readyCount > 0 {
-            parts.append(store.readyCount == 1 ? "1 pronto pra merge" : "\(store.readyCount) prontos pra merge")
+            parts.append(store.readyCount == 1 ? "1 ready to merge" : "\(store.readyCount) ready to merge")
         }
         if parts.isEmpty {
-            return store.pullRequests.count == 1 ? "1 aberto" : "\(store.pullRequests.count) abertos"
+            return store.pullRequests.count == 1 ? "1 open" : "\(store.pullRequests.count) open"
         }
         return parts.joined(separator: " · ")
     }
@@ -126,7 +126,7 @@ struct MenuView: View {
             Image(systemName: store.isLoading ? "ellipsis" : "tray")
                 .font(.system(size: 22))
                 .foregroundStyle(.tertiary)
-            Text(store.isLoading ? "Carregando…" : "Nenhum PR aberto")
+            Text(store.isLoading ? "Loading…" : "No open pull requests")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
         }
@@ -137,23 +137,23 @@ struct MenuView: View {
     private var footer: some View {
         HStack(spacing: 6) {
             if let lastUpdated = store.lastUpdated {
-                Text("Atualizado \(lastUpdated.formatted(date: .omitted, time: .shortened))")
+                Text("Updated \(lastUpdated.formatted(date: .omitted, time: .shortened))")
             } else {
                 Text("—")
             }
 
             if store.errorMessage != nil, !store.pullRequests.isEmpty {
-                Text("· erro ao atualizar").foregroundStyle(.orange)
+                Text("· refresh failed").foregroundStyle(.orange)
             }
 
             if store.notificationsUnavailable {
                 Image(systemName: "bell.slash")
-                    .help("Notificações desligadas. Mova o app para ~/Applications e autorize em Ajustes → Notificações.")
+                    .help("Notifications are off. Move the app to ~/Applications and allow them in System Settings → Notifications.")
             }
 
             Spacer()
 
-            Button("Abrir no GitHub") {
+            Button("Open GitHub") {
                 store.open("https://github.com/pulls")
             }
             .buttonStyle(.plain)
@@ -161,7 +161,7 @@ struct MenuView: View {
 
             Text("·").foregroundStyle(.tertiary)
 
-            Button("Sair") { NSApplication.shared.terminate(nil) }
+            Button("Quit") { NSApplication.shared.terminate(nil) }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
         }
@@ -270,8 +270,8 @@ struct PRRow: View {
         .contentShape(Rectangle())
         .onTapGesture { store.toggleExpansion(pr) }
         .contextMenu {
-            Button("Ver PR no navegador") { store.open(pr.url) }
-            Button("Copiar link") {
+            Button("View pull request") { store.open(pr.url) }
+            Button("Copy link") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(pr.url, forType: .string)
             }
@@ -288,10 +288,10 @@ struct PRRow: View {
         } else if confirmationIntent == nil {
             HStack(spacing: 5) {
                 if pr.canUpdateBranch {
-                    Button("Atualizar") { store.perform(.updateBranch, on: pr) }
+                    Button("Update") { store.perform(.updateBranch, on: pr) }
                         .controlSize(.small)
                         .font(.system(size: 11))
-                        .help("Trazer \(pr.baseRef) para dentro da branch")
+                        .help("Merge \(pr.baseRef) into this branch")
                 }
 
                 if pr.canMerge {
@@ -303,7 +303,7 @@ struct PRRow: View {
                     Button("Auto-merge") { store.ask(.whenChecksPass, for: pr) }
                         .controlSize(.small)
                         .font(.system(size: 11))
-                        .help("Mergear sozinho quando os checks obrigatórios passarem")
+                        .help("Merge automatically once required checks pass")
                 }
             }
             .disabled(store.busyID != nil)
@@ -313,13 +313,13 @@ struct PRRow: View {
     private var checksBadge: some View {
         Group {
             if pr.checks.isEmpty {
-                Badge(text: "sem checks", tone: .neutral)
+                Badge(text: "no checks", tone: .neutral)
             } else if !pr.failingChecks.isEmpty {
-                Badge(text: "\(pr.failingChecks.count) falhou", tone: .red)
+                Badge(text: "\(pr.failingChecks.count) failing", tone: .red)
             } else if !pr.pendingChecks.isEmpty {
-                Badge(text: "\(pr.pendingChecks.count) rodando", tone: .orange)
+                Badge(text: "\(pr.pendingChecks.count) running", tone: .orange)
             } else {
-                Badge(text: pr.passingCount == 1 ? "1 check ok" : "\(pr.passingCount) checks ok", tone: .green)
+                Badge(text: pr.passingCount == 1 ? "1 check passed" : "\(pr.passingCount) checks passed", tone: .green)
             }
         }
     }
@@ -329,7 +329,7 @@ struct PRRow: View {
             Image(systemName: intent == .now ? "arrow.triangle.merge" : "clock.arrow.circlepath")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-            Text(intent == .now ? "Mergear em \(pr.baseRef)?" : "Auto-merge em \(pr.baseRef)?")
+            Text(intent == .now ? "Merge into \(pr.baseRef)?" : "Auto-merge into \(pr.baseRef)?")
                 .fixedSize()
                 .font(.system(size: 11.5, weight: .medium))
             Spacer(minLength: 4)
@@ -339,7 +339,7 @@ struct PRRow: View {
                 }
                 .controlSize(.small)
             }
-            Button("Cancelar") { store.confirmation = nil }
+            Button("Cancel") { store.confirmation = nil }
                 .controlSize(.small)
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -353,7 +353,7 @@ struct PRRow: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 0) {
             if pr.checks.isEmpty {
-                Text("Este PR não tem checks configurados.")
+                Text("This pull request has no checks.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 38)
@@ -365,10 +365,10 @@ struct PRRow: View {
             }
 
             HStack(spacing: 10) {
-                Button("Ver PR") { store.open(pr.url) }
-                Button("Ver checks") { store.open(pr.url + "/checks") }
+                Button("View PR") { store.open(pr.url) }
+                Button("View checks") { store.open(pr.url + "/checks") }
                 if pr.autoMergeEnabled {
-                    Button("Cancelar auto-merge") { store.perform(.disableAutoMerge, on: pr) }
+                    Button("Cancel auto-merge") { store.perform(.disableAutoMerge, on: pr) }
                         .disabled(store.busyID != nil)
                 }
             }
@@ -434,7 +434,7 @@ struct CheckRow: View {
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .onTapGesture { store.open(check.url) }
-        .help(check.url != nil ? "Abrir log do check" : check.name)
+        .help(check.url != nil ? "Open check log" : check.name)
     }
 }
 
@@ -455,7 +455,7 @@ struct StateGlyph: View {
             }
             .frame(width: 12, height: 12)
             .frame(width: 14)
-            .help("\(Int(progress * 100))% dos checks concluídos")
+            .help("\(Int(progress * 100))% of checks finished")
         } else {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
@@ -537,7 +537,7 @@ extension Date {
     var relativeShort: String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
-        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.locale = Locale(identifier: "en_US")
         return formatter.localizedString(for: self, relativeTo: Date())
     }
 }
