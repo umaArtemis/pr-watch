@@ -225,6 +225,25 @@ func blockReasonUsesReviewDecision() {
     expectEqual(makePullRequest().blockReason, nil, "clean has no reason")
 }
 
+func checkProgressCountsSettledChecks() {
+    expectEqual(makePullRequest(checks: []).checkProgress, nil, "no checks")
+    expectEqual(makePullRequest(checks: [makeCheck(.success)]).checkProgress, nil, "nothing pending")
+    let mixed = makePullRequest(checks: [
+        makeCheck(.success, name: "a"),
+        makeCheck(.pending, name: "b"),
+        makeCheck(.pending, name: "c"),
+        makeCheck(.pending, name: "d"),
+    ])
+    expectEqual(mixed.checkProgress, 0.25, "one of four settled")
+    let almost = makePullRequest(checks: [
+        makeCheck(.success, name: "a"),
+        makeCheck(.failure, name: "b"),
+        makeCheck(.skipped, name: "c"),
+        makeCheck(.pending, name: "d"),
+    ])
+    expectEqual(almost.checkProgress, 0.75, "failed and skipped count as settled")
+}
+
 func repoNameDropsOwner() {
     expectEqual(makePullRequest(repo: "umaArtemis/vigia").repoName, "vigia", "repo name")
 }
@@ -470,6 +489,7 @@ autoMergeRejectsEnabledFailingAndConflicting()
 autoMergeIsHiddenWhenMergeableNow()
 updateBranchOnlyWhenBehind()
 blockReasonUsesReviewDecision()
+checkProgressCountsSettledChecks()
 repoNameDropsOwner()
 try decodesBothCheckShapesAndSorts()
 try decodesDuplicateCheckNames()

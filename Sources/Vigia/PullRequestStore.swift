@@ -20,9 +20,17 @@ final class PullRequestStore: ObservableObject {
     private var refreshTask: Task<Void, Never>?
     private var lastHealth: [String: Health] = [:]
     private var consecutiveFailures = 0
+    private let isPreview: Bool
 
     init() {
+        isPreview = false
         startPolling()
+    }
+
+    init(fixtures: [PullRequest]) {
+        isPreview = true
+        pullRequests = fixtures
+        lastUpdated = Date()
     }
 
     var failingCount: Int { pullRequests.filter { $0.health == .failing }.count }
@@ -75,6 +83,7 @@ final class PullRequestStore: ObservableObject {
     }
 
     func refresh() async {
+        guard !isPreview else { return }
         let previous = refreshTask
         let task = Task { [weak self] in
             await previous?.value

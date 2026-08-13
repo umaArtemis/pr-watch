@@ -133,6 +133,11 @@ struct PullRequest: Identifiable, Sendable {
 
     var passingCount: Int { checks.filter { $0.state == .success }.count }
 
+    var checkProgress: Double? {
+        guard !checks.isEmpty, !pendingChecks.isEmpty else { return nil }
+        return Double(checks.count - pendingChecks.count) / Double(checks.count)
+    }
+
     var health: Health {
         if !failingChecks.isEmpty { return .failing }
         if isDraft { return .draft }

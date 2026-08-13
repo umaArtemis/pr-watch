@@ -3,17 +3,37 @@ import SwiftUI
 
 struct MenuView: View {
     @EnvironmentObject private var store: PullRequestStore
+    @State private var chromeHeight: CGFloat = 0
+    @State private var listHeight: CGFloat = 0
+
+    private static let maxListHeight: CGFloat = 460
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            VStack(spacing: 0) {
+                header
+                Divider()
+            }
+            .measuring(ChromeHeightKey.self)
+
             content
-            Divider()
-            footer
+
+            VStack(spacing: 0) {
+                Divider()
+                footer
+            }
+            .measuring(ChromeHeightKey.self)
         }
         .frame(width: 440)
+        .onPreferenceChange(ChromeHeightKey.self) { chromeHeight = $0 }
+        .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
+        .background(WindowSizeSync(desiredHeight: desiredHeight))
         .task { await store.refresh() }
+    }
+
+    private var desiredHeight: CGFloat {
+        guard chromeHeight > 0, listHeight > 0 else { return 0 }
+        return chromeHeight + min(listHeight, Self.maxListHeight)
     }
 
     private var header: some View {
@@ -66,9 +86,9 @@ struct MenuView: View {
     @ViewBuilder
     private var content: some View {
         if let errorMessage = store.errorMessage, store.pullRequests.isEmpty {
-            errorState(errorMessage)
+            errorState(errorMessage).measuring(ListHeightKey.self)
         } else if store.pullRequests.isEmpty {
-            emptyState
+            emptyState.measuring(ListHeightKey.self)
         } else {
             ScrollView {
                 VStack(spacing: 0) {
@@ -79,9 +99,10 @@ struct MenuView: View {
                         }
                     }
                 }
+                .measuring(ListHeightKey.self)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxHeight: 460)
+            .frame(maxHeight: Self.maxListHeight, alignment: .top)
         }
     }
 
@@ -152,6 +173,32 @@ struct MenuView: View {
     }
 }
 
+struct ChromeHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value += nextValue()
+    }
+}
+
+struct ListHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+extension View {
+    func measuring<Key: PreferenceKey>(_ key: Key.Type) -> some View where Key.Value == CGFloat {
+        background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: key, value: proxy.size.height)
+            }
+        )
+    }
+}
+
 struct PRRow: View {
     let pr: PullRequest
     @EnvironmentObject private var store: PullRequestStore
@@ -175,7 +222,7 @@ struct PRRow: View {
 
     private var summary: some View {
         HStack(alignment: .top, spacing: 10) {
-            StateGlyph(health: pr.health)
+            StateGlyph(health: pr.health, progress: pr.checkProgress)
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -226,7 +273,7 @@ struct PRRow: View {
         .contentShape(Rectangle())
         .onTapGesture { store.toggleExpansion(pr) }
         .contextMenu {
-            Button("Abrir PR no navegador") { store.open(pr.url) }
+            Button("Ver PR no navegador") { store.open(pr.url) }
             Button("Copiar link") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(pr.url, forType: .string)
@@ -321,7 +368,7 @@ struct PRRow: View {
             }
 
             HStack(spacing: 10) {
-                Button("Abrir PR") { store.open(pr.url) }
+                Button("Ver PR") { store.open(pr.url) }
                 Button("Ver checks") { store.open(pr.url + "/checks") }
                 if pr.autoMergeEnabled {
                     Button("Cancelar auto-merge") { store.perform(.disableAutoMerge, on: pr) }
@@ -396,12 +443,28 @@ struct CheckRow: View {
 
 struct StateGlyph: View {
     let health: Health
+    var progress: Double?
 
+    @ViewBuilder
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(color)
+        if health == .pending, let progress {
+            ZStack {
+                Circle()
+                    .stroke(Color.orange.opacity(0.28), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(Color.green, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 12, height: 12)
             .frame(width: 14)
+            .help("\(Int(progress * 100))% dos checks concluídos")
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(color)
+                .frame(width: 14)
+        }
     }
 
     private var symbol: String {
