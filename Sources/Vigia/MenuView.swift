@@ -248,8 +248,6 @@ struct PRRow: View {
                     checksBadge
                     if pr.autoMergeEnabled {
                         Badge(text: "auto-merge", tone: .blue)
-                    } else if pr.canUpdateBranch {
-                        EmptyView()
                     } else if let reason = pr.blockReason {
                         Badge(text: reason, tone: pr.health == .failing ? .red : .neutral)
                     } else if let review = pr.reviewLabel {
