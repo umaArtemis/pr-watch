@@ -28,10 +28,11 @@ final class PullRequestStore: ObservableObject {
         startPolling()
     }
 
-    init(fixtures: [PullRequest]) {
+    init(fixtures: [PullRequest], loading: Bool = false) {
         isPreview = true
         pullRequests = fixtures
         lastUpdated = Date()
+        isLoading = loading
     }
 
     var failingCount: Int { pullRequests.filter { $0.health == .failing }.count }

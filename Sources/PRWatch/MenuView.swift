@@ -126,6 +126,7 @@ struct MenuView: View {
             Image(systemName: store.isLoading ? "ellipsis" : "tray")
                 .font(.system(size: 22))
                 .foregroundStyle(.tertiary)
+                .frame(height: 26)
             Text(store.isLoading ? "Loading…" : "No open pull requests")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
